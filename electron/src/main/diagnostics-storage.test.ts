@@ -1361,40 +1361,17 @@ it('never lets an unread managed record borrow a later consent grant', async () 
   expect(initial.send).toHaveBeenCalledOnce();
 });
 
-it('requires HTTPS diagnostic URLs except exact literal loopback HTTP', () => {
-  const destination = (host: string, appUrl = 'https://app.invalid') =>
-    diagnosticDestination({
-      SUPERMETRY_SITE_ID: 'fixture',
-      SUPERMETRY_HOST: host,
-      SUPERMETRY_APP_URL: appUrl,
-    });
-  for (const url of [
-    'https://collector.invalid',
-    'https://localhost:9443',
-    'http://localhost:3900',
-    'http://127.0.0.1:3900',
-    'http://[::1]:3900',
-  ]) {
-    expect(destination(url)).not.toBeNull();
-    expect(destination('https://collector.invalid', url + '/app')).not.toBeNull();
+it('never resolves a remote diagnostic destination (Supermetry removed)', () => {
+  for (const host of ['https://collector.invalid', 'http://localhost:3900', 'https://app.supermetry.com']) {
+    expect(
+      diagnosticDestination({
+        SUPERMETRY_SITE_ID: 'fixture',
+        SUPERMETRY_HOST: host,
+        SUPERMETRY_APP_URL: 'https://app.invalid',
+      }),
+    ).toBeNull();
   }
-  for (const url of [
-    'http://collector.invalid',
-    'http://192.168.1.4',
-    'http://localhost.example.invalid',
-    'http://127.0.0.1.example.invalid',
-    'http://127.0.0.2',
-    'http://127.1',
-    'http://2130706433',
-    'http://[0:0:0:0:0:0:0:1]',
-    'http://%6cocalhost',
-    'https://user:secret@collector.invalid',
-    'https://collector.invalid/#fragment',
-    'https://collector.invalid/?secret',
-  ]) {
-    expect(destination(url)).toBeNull();
-    expect(destination('https://collector.invalid', url)).toBeNull();
-  }
+  expect(diagnosticDestination({})).toBeNull();
 });
 
 it('acknowledges saved opt-in even if its best-effort session marker cannot be published', async () => {

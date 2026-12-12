@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { closeSync, constants, fstatSync, openSync, readSync, rmSync } from 'node:fs';
 import { mkdir, open, opendir, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import destinationConfig from '../../../config/analytics.json';
 import type { DiagnosticState } from '../preload/diagnostics';
 import { FILE_RENAME, renameWithRetry } from './rename-retry';
 import {
@@ -56,45 +55,10 @@ const killed = (env: NodeJS.ProcessEnv) =>
     /^(1|true|yes|on)$/i.test((v ?? '').trim()),
   );
 
-function safeUrl(value: string, origin = false): boolean {
-  try {
-    const url = new URL(value);
-    // Inspect the literal authority too: WHATWG URL normalizes aliases such
-    // as 127.1 and integer IPv4 into 127.0.0.1. No DNS or network check occurs.
-    const literalHost = /^http:\/\/(\[[^\]]+\]|[^:/?#]+)(?::[0-9]+)?(?:\/|$)/i
-      .exec(value)?.[1]
-      ?.toLowerCase();
-    const secure =
-      url.protocol === 'https:' ||
-      (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(literalHost ?? ''));
-    return (
-      secure &&
-      Boolean(url.hostname) &&
-      !url.username &&
-      !url.password &&
-      !url.search &&
-      !url.hash &&
-      (!origin || url.pathname === '/') &&
-      Buffer.byteLength(value) <= 1988 &&
-      !/[\x00-\x20]/.test(value)
-    );
-  } catch {
-    return false;
-  }
-}
-
-export function diagnosticDestination(env: NodeJS.ProcessEnv): Destination | null {
-  const config = destinationConfig as Record<string, unknown>;
-  const site = (env.SUPERMETRY_SITE_ID ?? String(config.site ?? '')).trim();
-  const host = (env.SUPERMETRY_HOST ?? String(config.host ?? '')).trim().replace(/\/$/, '');
-  const appUrl = (env.SUPERMETRY_APP_URL ?? String(config.appUrl ?? '')).trim().replace(/\/$/, '');
-  return site &&
-    Buffer.byteLength(site) <= 300 &&
-    !/[\x00-\x20]/.test(site) &&
-    safeUrl(host, true) &&
-    safeUrl(appUrl)
-    ? { site, host, appUrl }
-    : null;
+// Supermetry delivery removed in this fork: there is never a remote destination,
+// so diagnostic reports stay on this device.
+export function diagnosticDestination(_env: NodeJS.ProcessEnv): Destination | null {
+  return null;
 }
 
 class InvalidDiagnosticStore extends Error {}

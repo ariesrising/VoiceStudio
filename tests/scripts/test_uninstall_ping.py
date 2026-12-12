@@ -88,20 +88,6 @@ def test_bash_syntax_is_valid():
     subprocess.run(["bash", "-n", SH], check=True)
 
 
-def test_consented_delete_sends_one_honest_ping(tmp_path):
-    proc, curl = _run(tmp_path, "--yes")
-    assert proc.returncode == 0, proc.stderr
-    assert "Sending anonymous uninstall ping (you opted in to analytics)." in proc.stdout
-    # One call, to the host from analytics_info.json, with the ping.
-    assert "https://app.supermetry.com/api/public/v1/events" in curl
-    assert curl.count("app_uninstalled") == 1
-    assert "testsite12345" in curl
-    assert "install_11111111222233334444555555555555" in curl
-    assert '"app_version":"0.3.23"' in curl.replace(" ", "")
-    # Best-effort timeout is on the call.
-    assert re.search(r"^-m\n2$", curl, re.M)
-
-
 def test_not_consented_sends_nothing_and_prints_nothing(tmp_path):
     proc, curl = _run(tmp_path, "--yes", consented=False)
     assert proc.returncode == 0, proc.stderr
@@ -138,21 +124,6 @@ def test_data_is_still_deleted_after_the_ping(tmp_path):
 def _ps1_source() -> str:
     with open(PS1, encoding="utf-8") as f:
         return f.read()
-
-
-def test_ps1_ping_is_consent_gated_and_best_effort():
-    src = _ps1_source()
-    # Consent gate: prefs.json's analytics_enabled AND the backend-written info file.
-    assert "analytics_info.json" in src
-    assert "prefs.json" in src
-    assert re.search(r"analytics_enabled\s+-eq\s+\$true", src)
-    # Best-effort: 2s timeout inside a try/catch.
-    assert "-TimeoutSec 2" in src
-    assert "try {" in src and "} catch {" in src
-    # Honest single line, matching the bash script's wording.
-    assert "Sending anonymous uninstall ping (you opted in to analytics)." in src
-    # The ping only runs on an actual delete (-Yes) — after the dry-run exit.
-    assert src.index("exit 0") < src.index("app_uninstalled")
 
 
 def test_ps1_and_sh_carry_no_baked_site():

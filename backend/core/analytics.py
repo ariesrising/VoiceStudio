@@ -1,32 +1,10 @@
-"""Opt-in product analytics — hardened.
+"""Product analytics — remote delivery REMOVED in this fork.
 
-VoiceStudio is local-first, so analytics here is held to a higher bar than the
-usual SDK drop-in. Three rules, each enforced in code below and pinned by tests:
-
-1. **Off unless the user says yes.** Two independent gates must BOTH be true:
-   a configured Supermetry site (``config/analytics.json``, overridden by
-   ``SUPERMETRY_SITE_ID`` when set) *and*
-   the user's explicit ``analytics_enabled`` preference, which defaults to
-   **False**. A default install transmits nothing, so the product's promise
-   holds out of the box. ``OMNIVOICE_ANALYTICS_DISABLED=1`` is a hard kill
-   switch that outranks both.
-
-2. **No exception autocapture, ever.** The obvious SDK default
-   (autocapturing exceptions) ships raw tracebacks — which carry
-   absolute paths (``/Users/<name>/…``), and in this codebase can carry Hugging
-   Face tokens and model paths straight out of exception messages. That would
-   bypass ``core.failure.sanitize()``, the redaction this project already runs on
-   every error surface. It is explicitly disabled.
-
-3. **Metadata only, enforced by allowlist.** Every event property is filtered
-   through ``_ALLOWED_PROPS``. A key that isn't on the list is *dropped*, not
-   trusted — so no future caller can leak the text of a take, a file path, or a
-   voice name by adding a field. Counts, durations, ids of *engines* (not users),
-   and booleans are all that can get through.
-
-The person id is a random UUID minted per installation. It is not derived from
-hardware, hostname, username, or anything else identifying — it exists only to
-tell "same install" from "different install".
+Supermetry (the upstream analytics service) has been stripped out: there is no
+destination and no network transport, so ``enabled()`` is always False and no
+event, identify call, lifecycle ping or uninstall ping can leave the machine.
+The public functions below are kept as harmless no-ops so the rest of the app
+(settings screen, routers, lifecycle hooks) keeps working unchanged.
 """
 from __future__ import annotations
 
@@ -42,7 +20,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Optional
 
-from core.analytics_transport import SupermetryTransport, user_agent, valid_url
+from core.analytics_transport import user_agent
 
 logger = logging.getLogger("omnivoice.analytics")
 
@@ -52,7 +30,6 @@ _client_key: Optional[str] = None  # the destination the live client was built f
 _KILL_SWITCH = "OMNIVOICE_ANALYTICS_DISABLED"
 _OFF_VALUES = {"1", "true", "yes", "on"}
 
-_CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "analytics.json"
 _client_lock = threading.RLock()
 # Consent changes invalidate prepared background metadata without waiting for
 # its potentially slow file write. Only publication/removal holds this lock.
@@ -67,26 +44,10 @@ def startup_consent_revision() -> int:
 
 
 def _destination() -> dict:
-    """The public Supermetry destination (``config/analytics.json``). It only
-    names a site: nothing is sent without the user's explicit opt-in.
-    ``SUPERMETRY_SITE_ID`` overrides it (a developer's own site, or empty to
-    switch delivery off)."""
-    try:
-        data = json.loads(_CONFIG_PATH.read_text(encoding="utf-8"))
-        if not isinstance(data, dict):
-            return {}
-        site = os.environ.get("SUPERMETRY_SITE_ID")
-        result = {
-            "site": (data.get("site", "") if site is None else site).strip(),
-            "host": os.environ.get("SUPERMETRY_HOST", data.get("host", "https://app.supermetry.com")).strip().rstrip("/"),
-            "appUrl": str(data.get("appUrl", "")).strip().rstrip("/"),
-        }
-        if (not valid_url(result["host"], origin=True) or not valid_url(result["appUrl"])
-                or not re.fullmatch(r"[a-z0-9]{6,32}", result["site"])):
-            return {}
-        return result
-    except Exception:
-        return {}
+    """Remote analytics has been removed from this build: there is no
+    destination, so ``token_configured()`` and ``enabled()`` are always False
+    and nothing is ever transmitted."""
+    return {}
 
 
 #: The ONLY property keys that may leave this machine. Anything else is dropped.
@@ -203,28 +164,8 @@ def enabled() -> bool:
 
 
 def _get_client():
-    """Lazily build the transport, but only while `enabled()`. Rebuilt if the
-    destination changes; torn down the moment consent is withdrawn."""
-    global _client, _client_key
-
-    with _client_lock:
-        if not enabled():
-            if _client is not None:
-                shutdown()
-            return None
-        destination = _destination()
-        key = json.dumps(destination, sort_keys=True)
-        if _client is not None and _client_key == key:
-            return _client
-        try:
-            _client = SupermetryTransport(destination, enabled)
-            _client_key = key
-            atexit.register(shutdown)
-            logger.info("Analytics enabled by user opt-in (host=%s).", destination["host"])
-        except Exception as e:  # noqa: BLE001 — analytics must never break the app
-            logger.warning("Analytics client unavailable: %s", e)
-            _client, _client_key = None, None
-        return _client
+    """Remote analytics has been removed; there is never a client."""
+    return None
 
 
 def shutdown() -> None:

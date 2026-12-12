@@ -1,6 +1,3 @@
-import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from 'node:fs';
-import { join } from 'node:path';
-import analyticsConfig from '../../../config/analytics.json';
 import type { DiagnosticProps } from './diagnostics-schema';
 
 export interface DiagnosticAppDestination {
@@ -8,58 +5,6 @@ export interface DiagnosticAppDestination {
   ingestKey: string;
   host: string;
   sessionPings: boolean;
-}
-/** Package-time metadata can arrive after the main bundle was built. Read it
- * only while constructing the reporter, never on capture or delivery paths. */
-function diagnosticBuildConfig(): unknown {
-  const embedded =
-    typeof __SUPERMETRY_APP_CONFIG__ === 'undefined' ? undefined : __SUPERMETRY_APP_CONFIG__;
-  if (typeof process.resourcesPath !== 'string' || !process.resourcesPath) return embedded;
-  const file = join(process.resourcesPath, 'config', 'supermetry-app.generated.json');
-  let fd: number;
-  try {
-    fd = openSync(
-      file,
-      constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
-    );
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return {};
-    // ENOENT can also mean a dangling symlink where NOFOLLOW is unavailable.
-    // Only actual absence permits old builds' embedded configuration.
-    try {
-      lstatSync(file);
-      return {};
-    } catch (missing) {
-      return (missing as NodeJS.ErrnoException).code === 'ENOENT' ? embedded : {};
-    }
-  }
-  try {
-    const opened = fstatSync(fd, { bigint: true });
-    if (!opened.isFile() || opened.size > 4096n) return {};
-    // Check the name only after opening; read exclusively from the validated
-    // descriptor. This also rejects links on platforms without NOFOLLOW.
-    const named = lstatSync(file, { bigint: true });
-    if (!named.isFile() || opened.dev !== named.dev || opened.ino !== named.ino) return {};
-    // The extra byte detects concurrent growth without reading an unbounded
-    // file. NOFOLLOW plus the identity check also fails closed on replacement.
-    const bytes = Buffer.alloc(4097);
-    let length = 0;
-    while (length < bytes.length) {
-      const count = readSync(fd, bytes, length, bytes.length - length, null);
-      if (!count) break;
-      length += count;
-    }
-    if (length > 4096) return {};
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, length)));
-  } catch {
-    return {};
-  } finally {
-    try {
-      closeSync(fd);
-    } catch {
-      /* Configuration failures stay local and silent. */
-    }
-  }
 }
 export function safeDiagnosticUrl(value: string, origin = false): boolean {
   try {
@@ -84,37 +29,12 @@ export function safeDiagnosticUrl(value: string, origin = false): boolean {
     return false;
   }
 }
+// Supermetry app intake removed in this fork: never a destination.
 export function diagnosticAppDestination(
-  env: NodeJS.ProcessEnv,
-  generated: unknown = diagnosticBuildConfig(),
+  _env: NodeJS.ProcessEnv,
+  _generated?: unknown,
 ): DiagnosticAppDestination | null {
-  const config =
-    generated && typeof generated === 'object' && !Array.isArray(generated)
-      ? (generated as Record<string, unknown>)
-      : {};
-  const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
-  const appId = text(env.SUPERMETRY_APP_ID ?? config.app_id);
-  const ingestKey = text(env.SUPERMETRY_INGEST_KEY ?? config.ingest_key);
-  const selectedHost = text(env.SUPERMETRY_APP_HOST ?? config.host).replace(/\/+$/, '');
-  const host = safeDiagnosticUrl(selectedHost, true)
-    ? selectedHost
-    : text(analyticsConfig.host).replace(/\/$/, '');
-  if (
-    !/^[a-z0-9]{6,32}$/.test(appId) ||
-    !/^smk_[a-z2-7]{39}$/.test(ingestKey) ||
-    !safeDiagnosticUrl(host, true)
-  )
-    return null;
-  return {
-    appId,
-    ingestKey,
-    host,
-    sessionPings: !!(
-      config.diagnostics &&
-      typeof config.diagnostics === 'object' &&
-      (config.diagnostics as Record<string, unknown>).sessionPings === true
-    ),
-  };
+  return null;
 }
 export const appPlatform = (value: unknown): string => {
   const name = String(value ?? '').toLowerCase();

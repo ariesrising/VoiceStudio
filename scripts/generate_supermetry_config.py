@@ -27,19 +27,8 @@ def valid_host(value):
 
 
 def generated_config(env=None):
-    env = os.environ if env is None else env
-    config = {"diagnostics": {"sessionPings": env.get("SUPERMETRY_DIAGNOSTICS_SESSION_PINGS") == "1"}}
-    for name, key, pattern in (
-        ("SUPERMETRY_APP_ID", "app_id", r"[a-z0-9]{6,32}"),
-        ("SUPERMETRY_INGEST_KEY", "ingest_key", r"smk_[a-z2-7]{39}"),
-    ):
-        value = env.get(name, "").strip()
-        if re.fullmatch(pattern, value):
-            config[key] = value
-    host = env.get("SUPERMETRY_APP_HOST", "").strip().rstrip("/")
-    if valid_host(host):
-        config["host"] = host
-    return config
+    """Supermetry intake removed in this fork: never embed an app id, ingest key or host."""
+    return {"diagnostics": {"sessionPings": False}}
 
 
 def write_config(path, env=None):
